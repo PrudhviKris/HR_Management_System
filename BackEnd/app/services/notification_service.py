@@ -15,7 +15,7 @@ from email.utils import formataddr, parseaddr
 
 from jinja2 import StrictUndefined, TemplateError
 from jinja2.sandbox import SandboxedEnvironment
-from sqlalchemy import event, select
+from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -32,6 +32,7 @@ _lenient_env = SandboxedEnvironment(autoescape=True)  # missing vars render empt
 _strict_env = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined)
 
 REDACTED = "[link redacted]"
+CLAIMED = "[sending]"
 
 
 def render(subject_tpl: str, body_tpl: str, context: dict) -> tuple[str, str]:
@@ -154,36 +155,79 @@ def _smtp_send(to: str, subject: str, body: str) -> None:
         smtp.send_message(msg)
 
 
+def _claim(log_id: int) -> bool:
+    """Atomically take ownership of a queued email so that no two workers deliver it."""
+    with SessionLocal() as db:
+        res = db.execute(
+            update(EmailLog)
+            .where(EmailLog.id == log_id, EmailLog.status == EmailStatus.QUEUED, EmailLog.error_message.is_(None))
+            .values(error_message=CLAIMED)
+        )
+        db.commit()
+        return res.rowcount == 1
+
+
+def recover_queued() -> None:
+    """Re-queue emails a restart left undelivered. Claimed ones may have gone out, and bodies with a
+    redacted link cannot be rebuilt: both are marked failed so an administrator can resend them."""
+    with SessionLocal() as db:
+        for row in db.scalars(select(EmailLog).where(EmailLog.status == EmailStatus.QUEUED)).all():
+            if row.error_message == CLAIMED:
+                row.status = EmailStatus.FAILED
+                row.error_message = "Server restarted during delivery; resend if it was not received"
+            elif REDACTED in row.body_html:
+                row.status = EmailStatus.FAILED
+                row.error_message = "Server restarted before delivery; use Resend to send a new link"
+            else:
+                _queue.put((row.id, row.recipient, row.subject, row.body_html))
+        db.commit()
+
+
 def _work() -> None:
     while True:
-        log_id, to, subject, body = _queue.get()
-        status, error = EmailStatus.SENT, None
+        item = _queue.get()
         try:
-            _smtp_send(to, subject, body)
-        except Exception as exc:  # noqa: BLE001
-            status, error = EmailStatus.FAILED, str(exc)[:500]
-            log.error("SMTP delivery to %s failed: %s", to, exc)
-        with SessionLocal() as db:
-            entry = db.get(EmailLog, log_id)
-            if entry:
-                entry.status = status
-                entry.error_message = error
-                entry.sent_at = utcnow() if status == EmailStatus.SENT else None
-                db.commit()
-        _queue.task_done()
+            _deliver(item)
+        except Exception:  # noqa: BLE001 - e.g. database unavailable; keep the worker alive
+            log.exception("Email worker error for log %s", item[0])
+        finally:
+            _queue.task_done()
+
+
+def _deliver(item: tuple[int, str, str, str]) -> None:
+    log_id, to, subject, body = item
+    if not _claim(log_id):
+        return
+    status, error = EmailStatus.SENT, None
+    try:
+        _smtp_send(to, subject, body)
+    except Exception as exc:  # noqa: BLE001
+        status, error = EmailStatus.FAILED, str(exc)[:500]
+        log.error("SMTP delivery to %s failed: %s", to, exc)
+    with SessionLocal() as db:
+        entry = db.get(EmailLog, log_id)
+        if entry:
+            entry.status = status
+            entry.error_message = error
+            entry.sent_at = utcnow() if status == EmailStatus.SENT else None
+            db.commit()
 
 
 def start_worker() -> None:
     global _worker
     if settings.smtp_enabled and _worker is None:
+        recover_queued()
         _worker = threading.Thread(target=_work, name="email-worker", daemon=True)
         _worker.start()
 
 
-def resend(db: Session, entry: EmailLog) -> EmailLog:
-    """Re-deliver a logged email body (secrets stay redacted)."""
+def resend(db: Session, entry: EmailLog, link: str | None = None) -> EmailLog:
+    """Re-deliver a logged email. `link` replaces the redacted one; the stored copy stays redacted."""
+    body = entry.body_html.replace(REDACTED, link) if link else entry.body_html
     entry.status = EmailStatus.QUEUED if settings.smtp_enabled else EmailStatus.LOGGED
     entry.error_message = None
     if settings.smtp_enabled:
-        db.info.setdefault("email_outbox", []).append((entry.id, entry.recipient, entry.subject, entry.body_html))
+        db.info.setdefault("email_outbox", []).append((entry.id, entry.recipient, entry.subject, body))
+    elif link and settings.ENVIRONMENT == "development":
+        log.warning("[dev email] to=%s subject=%r links=%s", entry.recipient, entry.subject, [link])
     return entry

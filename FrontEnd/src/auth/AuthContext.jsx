@@ -32,7 +32,14 @@ export function AuthProvider({ children }) {
   }, [])
 
   const logout = useCallback(async () => {
-    try { await api.post('/auth/logout') } catch { /* already signed out */ }
+    try {
+      await api.post('/auth/logout')
+    } catch (err) {
+      // access token expired: renew it once so the server really ends the session and clears the cookie
+      if (err?.response?.status === 401) {
+        try { await refreshSession(); await api.post('/auth/logout') } catch { /* already signed out */ }
+      }
+    }
     clear()
   }, [clear])
 

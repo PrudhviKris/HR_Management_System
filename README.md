@@ -5,7 +5,7 @@ notifications, reports and audit logs, with JWT authentication and database-driv
 
 | Layer | Stack |
 |---|---|
-| Backend | Python 3.10+, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, PyJWT, bcrypt, ReportLab, Jinja2 |
+| Backend | Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, PyJWT, bcrypt, ReportLab, Jinja2 |
 | Database | MySQL 8/9 (SQLite fallback for quick local runs and tests) |
 | Frontend | React 19, Vite, Tailwind CSS 4, TanStack Query, React Router, React Hook Form, Recharts |
 
@@ -29,7 +29,7 @@ notifications, reports and audit logs, with JWT authentication and database-driv
 ## Quick start
 
 ### Prerequisites
-* Python 3.10+, Node.js 18+, MySQL 8+ (MySQL Server 9.0 was used during development)
+* Python 3.12+, Node.js 22.12+, MySQL 8+ (MySQL Server 9.0 was used during development)
 
 ### 1. Database
 ```sql

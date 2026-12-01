@@ -27,13 +27,16 @@ class RequestContext:
 
 
 def client_ip(request: Request) -> str | None:
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()[:64]
+    # Never read X-Forwarded-For here: any client can set it. Behind a reverse proxy, uvicorn fills in
+    # request.client from it only for the proxies listed in FORWARDED_ALLOW_IPS.
     return request.client.host if request.client else None
 
 
-def get_current_user(
+def _context(request: Request, user: User) -> RequestContext:
+    return RequestContext(user=user, ip=client_ip(request), user_agent=(request.headers.get("user-agent") or "")[:255])
+
+
+def get_authenticated_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
@@ -54,8 +57,20 @@ def get_current_user(
     return user
 
 
+def get_current_user(user: User = Depends(get_authenticated_user)) -> User:
+    """Authenticated user who is not still on a temporary password."""
+    if user.must_change_password:
+        raise PermissionDeniedError("Change your password before continuing", code="password_change_required")
+    return user
+
+
+def get_session_context(request: Request, user: User = Depends(get_authenticated_user)) -> RequestContext:
+    """Context for endpoints that must work before the forced password change."""
+    return _context(request, user)
+
+
 def get_request_context(request: Request, user: User = Depends(get_current_user)) -> RequestContext:
-    return RequestContext(user=user, ip=client_ip(request), user_agent=(request.headers.get("user-agent") or "")[:255])
+    return _context(request, user)
 
 
 def require_permissions(*codes: str, any_of: bool = False):

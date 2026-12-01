@@ -110,6 +110,10 @@ def refresh(db: Session, raw_token: str | None, ip: str | None, ua: str | None) 
     if row is None or user is None or row.user_id != user.id:
         raise AuthenticationError("Invalid refresh token", code="invalid_refresh_token")
 
+    if row.revoked_at is not None and row.replaced_by_jti is None:
+        # Ended by logout or a password change (another device still holding its cookie), not stolen.
+        raise AuthenticationError("Session expired, please sign in again", code="invalid_refresh_token")
+
     if row.revoked_at is not None:
         # A rotated/revoked token was replayed: assume theft and kill every session of this user.
         revoke_all_sessions(db, user)
@@ -130,18 +134,9 @@ def refresh(db: Session, raw_token: str | None, ip: str | None, ua: str | None) 
     return user, tokens
 
 
-def logout(db: Session, ctx: RequestContext, raw_token: str | None) -> None:
-    if raw_token:
-        try:
-            payload = decode_token(raw_token, REFRESH)
-            row = db.scalar(select(RefreshToken).where(RefreshToken.jti == payload["jti"]))
-            if row and row.user_id == ctx.user_id and row.revoked_at is None:
-                row.revoked_at = utcnow()
-        except jwt.PyJWTError:
-            pass
-    # the current access token stays valid until expiry unless we bump token_version; do it so
-    # logout is immediate across the API (this signs out other devices too, acceptable for HRMS)
-    ctx.user.token_version += 1
+def logout(db: Session, ctx: RequestContext) -> None:
+    # immediate across the API; also signs out every other device
+    revoke_all_sessions(db, ctx.user)
     audit_service.record(db, ctx, "auth.logout", "Signed out", entity_type="user", entity_id=ctx.user_id)
     db.commit()
 

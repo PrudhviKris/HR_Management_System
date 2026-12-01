@@ -3,7 +3,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import RequestContext, client_ip, get_current_user, get_request_context
+from app.core.deps import RequestContext, client_ip, get_authenticated_user, get_session_context
+from app.core.ratelimit import RateLimiter
 from app.models import User
 from app.schemas.auth import (
     ChangePasswordRequest,
@@ -17,6 +18,9 @@ from app.schemas.common import Message
 from app.services import auth_service
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+
+login_limiter = RateLimiter(settings.LOGIN_RATE_LIMIT, settings.RATE_LIMIT_WINDOW_SECONDS)
+reset_limiter = RateLimiter(settings.RESET_RATE_LIMIT, settings.RATE_LIMIT_WINDOW_SECONDS)
 
 COOKIE_PATH = f"{settings.API_PREFIX}/auth"
 
@@ -47,7 +51,10 @@ def _ua(request: Request) -> str:
 def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     """Returns a short-lived access token (send as `Authorization: Bearer <token>`) and sets a
     rotating refresh token in an HttpOnly cookie."""
-    user, tokens = auth_service.login(db, body.email, body.password, client_ip(request), _ua(request))
+    ip = client_ip(request)
+    login_limiter.hit(ip)
+    user, tokens = auth_service.login(db, body.email, body.password, ip, _ua(request))
+    login_limiter.forgive(ip)  # only failed logins count
     _set_refresh_cookie(response, tokens)
     return _token_response(user, tokens)
 
@@ -66,18 +73,17 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
 
 @router.post("/logout", response_model=Message)
 def logout(
-    request: Request,
     response: Response,
-    ctx: RequestContext = Depends(get_request_context),
+    ctx: RequestContext = Depends(get_session_context),
     db: Session = Depends(get_db),
 ):
-    auth_service.logout(db, ctx, request.cookies.get(settings.REFRESH_COOKIE_NAME))
+    auth_service.logout(db, ctx)
     response.delete_cookie(settings.REFRESH_COOKIE_NAME, path=COOKIE_PATH)
     return Message(message="Signed out")
 
 
 @router.get("/me", response_model=CurrentUser)
-def me(user: User = Depends(get_current_user)):
+def me(user: User = Depends(get_authenticated_user)):
     return CurrentUser.from_user(user)
 
 
@@ -85,7 +91,7 @@ def me(user: User = Depends(get_current_user)):
 def change_password(
     body: ChangePasswordRequest,
     response: Response,
-    ctx: RequestContext = Depends(get_request_context),
+    ctx: RequestContext = Depends(get_session_context),
     db: Session = Depends(get_db),
 ):
     tokens = auth_service.change_password(db, ctx, body.current_password, body.new_password)
@@ -95,11 +101,13 @@ def change_password(
 
 @router.post("/forgot-password", response_model=Message)
 def forgot_password(body: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
+    reset_limiter.hit(client_ip(request))
     auth_service.forgot_password(db, body.email, client_ip(request), _ua(request))
     return Message(message="If an account exists for that email, a reset link has been sent.")
 
 
 @router.post("/reset-password", response_model=Message, summary="Set a new password using an emailed link token")
 def reset_password(body: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
+    reset_limiter.hit(client_ip(request))
     auth_service.reset_password(db, body.token, body.new_password, client_ip(request), _ua(request))
     return Message(message="Password updated. You can now sign in.")
