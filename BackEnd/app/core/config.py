@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     APP_NAME: str = "HRMS"
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
+    # Public demo with shared logins: see app/core/demo.py
+    DEMO_MODE: bool = False
     API_PREFIX: str = "/api/v1"
 
     # Database. Example: mysql+pymysql://hrms_user:password@localhost:3306/hrms_db
@@ -91,7 +93,8 @@ class Settings(BaseSettings):
 
     @property
     def smtp_enabled(self) -> bool:
-        return bool(self.SMTP_HOST)
+        # the public demo never sends real email (visitors could otherwise mail any address)
+        return bool(self.SMTP_HOST) and not self.DEMO_MODE
 
 
 @lru_cache

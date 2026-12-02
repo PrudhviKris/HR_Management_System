@@ -1,0 +1,57 @@
+# Production overlay: HTTPS on your own domain via Caddy (automatic Let's Encrypt certificates).
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Public demo with shared demo logins and a nightly data reset: set DEMO_MODE=true and SEED_DEMO=true in .env,
+# and add --profile demo to the command. Full guide: DEPLOY.md. Needs Docker Compose 2.24 or newer.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # only Caddy is reachable from outside
+  frontend:
+    ports: !reset []
+
+  backend:
+    environment:
+      FRONTEND_URL: https://${DOMAIN}
+      CORS_ORIGINS: https://${DOMAIN}
+      COOKIE_SECURE: "true"
+
+  # Wipes and re-seeds the database every night (see BackEnd/scripts/demo_reset.py). Demo only!
+  demo-reset:
+    build: ./BackEnd
+    profiles: [demo]
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: ["python", "scripts/demo_reset.py"]
+    healthcheck:
+      disable: true
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: mysql+pymysql://hrms:${MYSQL_PASSWORD}@db:3306/hrms_db?charset=utf8mb4
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      DEMO_RESET_HOUR: ${DEMO_RESET_HOUR:-3}
+    volumes:
+      - uploads:/app/uploads
+
+volumes:
+  caddy-data:
+  caddy-config:

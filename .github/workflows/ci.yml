@@ -81,6 +81,7 @@ jobs:
             echo "MYSQL_ROOT_PASSWORD=ciRootPassword123"
             echo "JWT_SECRET_KEY=$(openssl rand -hex 32)"
             echo "SEED_DEMO=true"
+            echo "DEMO_MODE=true"
           } > .env
           docker compose up --build --detach --wait --wait-timeout 300
       - name: Smoke test through nginx
@@ -88,8 +89,20 @@ jobs:
           curl -fsS http://localhost:8080/health
           curl -fsS http://localhost:8080/ | grep -q 'id="root"'
           curl -fsS http://localhost:8080/employees | grep -q 'id="root"'
-          curl -fsS -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
-            -d '{"email":"admin@example.com","password":"Admin@123"}' | grep -q access_token
+          TOKEN=$(curl -fsS -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"admin@example.com","password":"Admin@123"}' | jq -r .access_token)
+          test -n "$TOKEN" && test "$TOKEN" != null
+          # DEMO_MODE reaches the API: the shared admin password cannot be changed
+          curl -sS -X POST http://localhost:8080/api/v1/auth/change-password -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' -d '{"current_password":"Admin@123","new_password":"Hijacked-Pass9"}' \
+            | grep -q '"demo_mode"'
+      - name: Production overlay and Caddyfile are valid
+        env:
+          DOMAIN: demo.example.com
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile demo config --quiet
+          docker run --rm -e DOMAIN -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Logs
         if: failure()
         run: docker compose logs

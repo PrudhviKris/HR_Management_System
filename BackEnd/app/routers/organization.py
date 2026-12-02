@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.demo import forbid_in_demo
 from app.core.deps import RequestContext, get_current_user, get_request_context, require_permissions
 from app.core.permissions import P
 from app.schemas.organization import (
@@ -90,7 +91,7 @@ def get_settings(db: Session = Depends(get_db)):
     return settings_service.describe(db)
 
 
-@router.put("/settings", response_model=list[SettingOut], dependencies=[Depends(require_permissions(P.SETTINGS_MANAGE))])
+@router.put("/settings", response_model=list[SettingOut], dependencies=[Depends(require_permissions(P.SETTINGS_MANAGE)), forbid_in_demo("Changing company settings")])
 def update_settings(body: SettingsUpdate, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     return settings_service.update(db, ctx, body.values)
 

@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.demo import ensure_not_demo, protect_demo_login
 from app.core.deps import RequestContext
 from app.core.permissions import ROLE_EMPLOYEE
 from app.core.security import generate_temp_password, hash_password
@@ -196,6 +197,7 @@ def update_employee(db: Session, ctx: RequestContext, employee_id: int, data: di
 
     before = {**audit_service.snapshot(emp, PROFILE_FIELDS), "email": emp.user.email}
     if email != emp.user.email:
+        protect_demo_login(emp.user.email, "Changing the email")
         _check_email_free(db, email, emp.user_id)
         emp.user.email = email
     for k, v in data.items():
@@ -232,6 +234,7 @@ def deactivate(db: Session, ctx: RequestContext, employee_id: int, exit_date: da
         raise ValidationError("You cannot deactivate your own account")
     if emp.status == EmployeeStatus.INACTIVE:
         raise ConflictError("Employee is already inactive")
+    protect_demo_login(emp.user.email, "Deactivation")
     exit_date = exit_date or today_local()
     if exit_date < emp.date_of_joining:
         raise ValidationError("Exit date cannot be before the joining date")
@@ -350,6 +353,7 @@ def list_documents(db: Session, employee_id: int) -> list[dict]:
 
 
 async def upload_document(db: Session, ctx: RequestContext, employee_id: int, document_type: str, upload: UploadFile) -> EmployeeDocument:
+    ensure_not_demo("Uploading documents")  # the public demo is not file hosting
     emp = get_employee(db, employee_id)
     document_type = (document_type or "").strip()
     if not (2 <= len(document_type) <= 50):

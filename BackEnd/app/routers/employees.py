@@ -3,6 +3,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.demo import forbid_in_demo
 from app.core.deps import RequestContext, get_request_context, require_permissions
 from app.core.permissions import P
 from app.models.enums import EmployeeStatus, EmploymentType
@@ -80,7 +81,7 @@ def activate_employee(employee_id: int, ctx: RequestContext = Depends(get_reques
     return svc.to_detail(svc.activate(db, ctx, employee_id))
 
 
-@router.post("/{employee_id}/send-password-reset", response_model=Message, dependencies=[Depends(require_permissions(P.EMPLOYEE_UPDATE))])
+@router.post("/{employee_id}/send-password-reset", response_model=Message, dependencies=[Depends(require_permissions(P.EMPLOYEE_UPDATE)), forbid_in_demo("Password reset")])
 def send_password_reset(employee_id: int, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     svc.reset_credentials(db, ctx, employee_id)
     return Message(message="Password reset link sent")

@@ -41,8 +41,11 @@ docker compose up --build
 ```
 Open http://localhost:8080. With `SEED_DEMO=true` (the default) the demo company and the
 [demo credentials](#demo-credentials) are loaded. For a real, empty company set `SEED_DEMO=false` and
-`ADMIN_INITIAL_PASSWORD`; then sign in as `admin@example.com` with that password. Behind HTTPS, set `APP_URL`
-to the public address and `COOKIE_SECURE=true`. Data lives in the `db-data` and `uploads` volumes.
+`ADMIN_INITIAL_PASSWORD`; then sign in as `admin@example.com` with that password. Data lives in the `db-data`
+and `uploads` volumes.
+
+**Deploying online** (HTTPS on your own domain, optionally as a public demo that resets nightly): see
+[DEPLOY.md](DEPLOY.md).
 
 ### Option B: run each part yourself
 

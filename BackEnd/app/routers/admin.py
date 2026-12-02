@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.demo import forbid_in_demo
 from app.core.deps import RequestContext, get_request_context, require_permissions
 from app.core.permissions import P
 from app.core.timeutils import today_local
@@ -48,17 +49,17 @@ def list_roles(db: Session = Depends(get_db)):
     return role_service.list_roles(db)
 
 
-@router.post("/roles", response_model=RoleOut, status_code=status.HTTP_201_CREATED, dependencies=[roles_perm])
+@router.post("/roles", response_model=RoleOut, status_code=status.HTTP_201_CREATED, dependencies=[roles_perm, forbid_in_demo("Changing roles and permissions")])
 def create_role(body: RoleIn, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     return role_service.create_role(db, ctx, body.name, body.description, body.permissions)
 
 
-@router.put("/roles/{role_id}", response_model=RoleOut, dependencies=[roles_perm])
+@router.put("/roles/{role_id}", response_model=RoleOut, dependencies=[roles_perm, forbid_in_demo("Changing roles and permissions")])
 def update_role(role_id: int, body: RoleIn, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     return role_service.update_role(db, ctx, role_id, body.name, body.description, body.permissions)
 
 
-@router.delete("/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[roles_perm])
+@router.delete("/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[roles_perm, forbid_in_demo("Changing roles and permissions")])
 def delete_role(role_id: int, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     role_service.delete_role(db, ctx, role_id)
 
@@ -71,7 +72,7 @@ def list_users(
     return role_service.list_users(db, page, page_size, search, role_id)
 
 
-@router.put("/users/{user_id}/role", response_model=Message, dependencies=[roles_perm])
+@router.put("/users/{user_id}/role", response_model=Message, dependencies=[roles_perm, forbid_in_demo("Changing roles and permissions")])
 def change_role(user_id: int, body: UserRoleIn, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     user = role_service.change_user_role(db, ctx, user_id, body.role_id)
     return Message(message=f"{user.full_name} is now {user.role.name}")
@@ -135,7 +136,7 @@ def list_templates(db: Session = Depends(get_db)):
     return list(db.scalars(select(EmailTemplate).order_by(EmailTemplate.name)))
 
 
-@router.put("/email-templates/{template_id}", response_model=EmailTemplateOut, dependencies=[notif_perm])
+@router.put("/email-templates/{template_id}", response_model=EmailTemplateOut, dependencies=[notif_perm, forbid_in_demo("Editing email templates")])
 def update_template(template_id: int, body: EmailTemplateIn, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     tpl = get_or_404(db, EmailTemplate, template_id, "Template")
     try:
@@ -185,7 +186,7 @@ def email_log(log_id: int, db: Session = Depends(get_db)):
     return get_or_404(db, EmailLog, log_id, "Email log")
 
 
-@router.post("/email-logs/{log_id}/resend", response_model=EmailLogOut, dependencies=[notif_perm])
+@router.post("/email-logs/{log_id}/resend", response_model=EmailLogOut, dependencies=[notif_perm, forbid_in_demo("Sending email")])
 def resend_email(log_id: int, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     entry = get_or_404(db, EmailLog, log_id, "Email log")
     link = None

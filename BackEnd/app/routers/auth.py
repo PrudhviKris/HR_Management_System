@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.demo import forbid_in_demo
 from app.core.deps import RequestContext, client_ip, get_authenticated_user, get_session_context
 from app.core.ratelimit import RateLimiter
 from app.models import User
@@ -87,7 +88,7 @@ def me(user: User = Depends(get_authenticated_user)):
     return CurrentUser.from_user(user)
 
 
-@router.post("/change-password", response_model=TokenResponse)
+@router.post("/change-password", response_model=TokenResponse, dependencies=[forbid_in_demo("Changing passwords")])
 def change_password(
     body: ChangePasswordRequest,
     response: Response,
@@ -99,14 +100,15 @@ def change_password(
     return _token_response(ctx.user, tokens)
 
 
-@router.post("/forgot-password", response_model=Message)
+@router.post("/forgot-password", response_model=Message, dependencies=[forbid_in_demo("Password reset")])
 def forgot_password(body: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
     reset_limiter.hit(client_ip(request))
     auth_service.forgot_password(db, body.email, client_ip(request), _ua(request))
     return Message(message="If an account exists for that email, a reset link has been sent.")
 
 
-@router.post("/reset-password", response_model=Message, summary="Set a new password using an emailed link token")
+@router.post("/reset-password", response_model=Message, summary="Set a new password using an emailed link token",
+             dependencies=[forbid_in_demo("Password reset")])
 def reset_password(body: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
     reset_limiter.hit(client_ip(request))
     auth_service.reset_password(db, body.token, body.new_password, client_ip(request), _ua(request))

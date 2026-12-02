@@ -62,7 +62,9 @@ def login(db: Session, email: str, password: str, ip: str | None, ua: str | None
         raise generic
 
     now = utcnow()
-    if user.locked_until and user.locked_until > now:
+    # in the public demo the accounts are shared, so a stranger must not be able to lock them; the per-IP
+    # login rate limit still applies
+    if user.locked_until and user.locked_until > now and not settings.DEMO_MODE:
         mins = max(1, int((user.locked_until - now).total_seconds() // 60) + 1)
         raise AuthenticationError(
             f"Account temporarily locked after repeated failed logins. Try again in {mins} minute(s).",
@@ -72,7 +74,7 @@ def login(db: Session, email: str, password: str, ip: str | None, ua: str | None
     if not verify_password(password, user.password_hash):
         user.failed_login_attempts += 1
         desc = f"Failed login ({user.failed_login_attempts}/{settings.MAX_FAILED_LOGINS})"
-        if user.failed_login_attempts >= settings.MAX_FAILED_LOGINS:
+        if user.failed_login_attempts >= settings.MAX_FAILED_LOGINS and not settings.DEMO_MODE:
             user.locked_until = now + timedelta(minutes=settings.LOCKOUT_MINUTES)
             user.failed_login_attempts = 0
             desc = f"Account locked for {settings.LOCKOUT_MINUTES} minutes after repeated failed logins"
