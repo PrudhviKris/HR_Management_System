@@ -2,17 +2,21 @@ import os
 import tempfile
 from pathlib import Path
 
-# Point the app at a throwaway SQLite database *before* anything imports app settings.
+# Point the app at a throwaway database *before* anything imports app settings: SQLite by default, or the
+# (disposable!) database in TEST_DATABASE_URL, e.g. MySQL in CI. Its tables are dropped and rebuilt.
 _tmp = Path(tempfile.mkdtemp(prefix="hrms_test_"))
-os.environ["DATABASE_URL"] = f"sqlite:///{(_tmp / 'test.db').as_posix()}"
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{(_tmp / 'test.db').as_posix()}"
 os.environ["UPLOAD_DIR"] = str(_tmp / "uploads")
 os.environ["SMTP_HOST"] = ""
 os.environ["ENVIRONMENT"] = "test"
 
 import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config as AlembicConfig  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.config import BASE_DIR  # noqa: E402
+from app.core.database import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import User  # noqa: E402
 from app.routers.auth import login_limiter, reset_limiter  # noqa: E402
@@ -24,7 +28,11 @@ EMP_PASSWORD = "Employee@123"
 
 @pytest.fixture(scope="session", autouse=True)
 def _schema():
-    Base.metadata.create_all(engine)
+    # build the schema with the real migrations (including MySQL triggers), not create_all
+    cfg = AlembicConfig(str(BASE_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BASE_DIR / "migrations"))
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
     with SessionLocal() as db:
         seed_base(db)
     yield

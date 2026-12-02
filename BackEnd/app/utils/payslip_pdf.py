@@ -122,7 +122,7 @@ def render_payslip(slip, company: dict) -> bytes:
     story += [Paragraph(pay, label), Spacer(1, 10 * mm)]
     story.append(Paragraph(
         "This is a computer-generated salary slip and does not require a signature. "
-        f"Loss of Pay = (monthly gross / working days) x LOP days.", small))
+        "Loss of Pay = (monthly gross / working days) x LOP days.", small))
 
     doc.build(story)
     return buf.getvalue()

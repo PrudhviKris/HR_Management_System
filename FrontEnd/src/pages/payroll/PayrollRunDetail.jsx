@@ -6,7 +6,7 @@ import { api } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { useAction, useApi } from '../../lib/hooks'
 import { fmtDateTime, money } from '../../lib/format'
-import { Card, ConfirmDialog, ErrorState, Field, PageHeader, PageLoader, StatCard, StatusBadge, Table } from '../../components/ui'
+import { Card, ConfirmDialog, ErrorState, PageHeader, PageLoader, StatCard, StatusBadge, Table } from '../../components/ui'
 import PayslipView from '../../components/PayslipView'
 
 function AdjustmentEditor({ slip, onChanged }) {

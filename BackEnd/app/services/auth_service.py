@@ -103,7 +103,7 @@ def refresh(db: Session, raw_token: str | None, ip: str | None, ua: str | None) 
     try:
         payload = decode_token(raw_token, REFRESH)
     except jwt.PyJWTError:
-        raise AuthenticationError("Invalid or expired refresh token", code="invalid_refresh_token")
+        raise AuthenticationError("Invalid or expired refresh token", code="invalid_refresh_token") from None
 
     row = db.scalar(select(RefreshToken).where(RefreshToken.jti == payload["jti"]))
     user = db.get(User, int(payload["sub"]))

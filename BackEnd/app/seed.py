@@ -8,6 +8,7 @@ Demo credentials are printed at the end (and listed in README.md).
 """
 
 import argparse
+import os
 import random
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -85,7 +86,7 @@ def seed_base(db) -> User:
     admin = db.scalar(select(User).where(User.email == ADMIN_EMAIL))
     if admin is None:
         admin = User(
-            email=ADMIN_EMAIL, full_name="System Administrator", password_hash=hash_password(ADMIN_PASSWORD),
+            email=ADMIN_EMAIL, full_name="System Administrator", password_hash=hash_password(os.environ.get("ADMIN_INITIAL_PASSWORD") or ADMIN_PASSWORD),
             role_id=db.scalar(select(Role.id).where(Role.name == ROLE_ADMIN)),
         )
         db.add(admin)
@@ -166,7 +167,7 @@ def seed_demo(db, admin: User) -> dict[str, Employee]:
 
     emps: dict[str, Employee] = {}
     roles = {r.name: r for r in db.scalars(select(Role))}
-    for i, (first, last, key, dc, title, doj, gender, dob, basic, role, mgr) in enumerate(PEOPLE):
+    for _i, (first, last, key, dc, title, doj, gender, dob, basic, role, mgr) in enumerate(PEOPLE):
         email = f"{key}@example.com"
         data = {
             "first_name": first, "last_name": last, "email": email, "phone": f"+91 98{rnd.randint(10000000, 99999999)}",
@@ -322,7 +323,8 @@ def main() -> None:
         else:
             seed_demo(db, admin)
             print("Demo data seeded.")
-    print(f"\n  Admin    : {ADMIN_EMAIL} / {ADMIN_PASSWORD}")
+    admin_pw = "(ADMIN_INITIAL_PASSWORD)" if os.environ.get("ADMIN_INITIAL_PASSWORD") else ADMIN_PASSWORD
+    print(f"\n  Admin    : {ADMIN_EMAIL} / {admin_pw}")
     if not args.base:
         print(f"  HR       : {HR_EMAIL} / {HR_PASSWORD}")
         print(f"  Employee : rahul.verma@example.com / {EMPLOYEE_PASSWORD}  (all other employees use the same password)\n")

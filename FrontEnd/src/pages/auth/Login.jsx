@@ -7,11 +7,15 @@ import { errorMessage } from '../../api/client'
 import { Field, Spinner } from '../../components/ui'
 import AuthShell from './AuthShell'
 
-const DEMO = [
-  { label: 'Admin', email: 'admin@example.com', password: 'Admin@123' },
-  { label: 'HR', email: 'hr@example.com', password: 'Hr@12345' },
-  { label: 'Employee', email: 'rahul.verma@example.com', password: 'Employee@123' },
-]
+// One-click demo logins: shown in `npm run dev`, left out of production builds unless VITE_DEMO_MODE=true
+// (and never shown when VITE_DEMO_MODE=false). Vite folds the condition, so the passwords are not shipped.
+const DEMO = import.meta.env.VITE_DEMO_MODE === 'true' || (import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== 'false')
+  ? [
+      { label: 'Admin', email: 'admin@example.com', password: 'Admin@123' },
+      { label: 'HR', email: 'hr@example.com', password: 'Hr@12345' },
+      { label: 'Employee', email: 'rahul.verma@example.com', password: 'Employee@123' },
+    ]
+  : []
 
 export default function Login() {
   const { login } = useAuth()
@@ -55,7 +59,7 @@ export default function Login() {
           {isSubmitting && <Spinner className="h-4 w-4 text-white" />} Sign in
         </button>
       </form>
-      <div className="mt-8 rounded-lg border border-dashed border-slate-300 p-3">
+      {DEMO.length > 0 && <div className="mt-8 rounded-lg border border-dashed border-slate-300 p-3">
         <p className="mb-2 text-xs font-medium text-slate-500">Demo accounts (click to fill)</p>
         <div className="flex gap-2">
           {DEMO.map((d) => (
@@ -65,7 +69,7 @@ export default function Login() {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
     </AuthShell>
   )
 }

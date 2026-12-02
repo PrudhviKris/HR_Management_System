@@ -22,3 +22,6 @@ Thumbs.db
 
 # Local tooling
 .claude/
+
+# Docker Compose secrets
+/.env

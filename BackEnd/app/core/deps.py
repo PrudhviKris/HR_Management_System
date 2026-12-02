@@ -45,9 +45,9 @@ def get_authenticated_user(
     try:
         payload = decode_token(creds.credentials, ACCESS)
     except jwt.ExpiredSignatureError:
-        raise AuthenticationError("Access token expired", code="token_expired")
+        raise AuthenticationError("Access token expired", code="token_expired") from None
     except jwt.PyJWTError:
-        raise AuthenticationError("Invalid access token", code="invalid_token")
+        raise AuthenticationError("Invalid access token", code="invalid_token") from None
 
     user = db.get(User, int(payload["sub"]))
     if user is None or not user.is_active:
