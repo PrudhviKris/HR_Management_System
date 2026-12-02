@@ -283,13 +283,19 @@ def seed_demo(db, admin: User) -> dict[str, Employee]:
         lt = db.scalar(select(LeaveType).where(LeaveType.code == code))
         return leave_service.apply(db, ctx, emp, {"leave_type_id": lt.id, "start_date": d(start), "end_date": d(end), "is_half_day": half, "reason": reason})
 
+    # Dates are relative to the day the seed runs, so pick real working days (never a weekend or holiday).
     t = today_local()
-    nxt = lambda n: (t + timedelta(days=n)).isoformat()  # noqa: E731
-    apply("rahul.verma", "EL", nxt(21), nxt(25), "Diwali vacation with family")
-    apply("vikram.singh", "SL", nxt(2), nxt(2), "Medical check-up")
-    rej = apply("arjun.mehta", "CL", nxt(4), nxt(4), "Personal errand")
-    leave_service.reject(db, hctx, rej.id, "Quarter-end client meetings scheduled; please pick another date")
-    apply("divya.krishnan", "CL", nxt(9), nxt(10), "Attending a friend's wedding")
+    upcoming = WorkCalendar(db, t + timedelta(days=1), t + timedelta(days=120)).working_days()
+
+    def ahead(first: int, count: int = 1) -> tuple[str, str]:
+        days = upcoming[first:first + count]
+        return days[0].isoformat(), days[-1].isoformat()
+
+    apply("rahul.verma", "EL", *ahead(15, 3), "Family vacation")
+    apply("vikram.singh", "SL", *ahead(1), "Medical check-up")
+    rej = apply("arjun.mehta", "CL", *ahead(3), "Personal errand")
+    leave_service.reject(db, hctx, rej.id, "Client meetings scheduled that day; please pick another date")
+    apply("divya.krishnan", "CL", *ahead(6, 2), "Attending a friend's wedding")
     return emps
 
 
