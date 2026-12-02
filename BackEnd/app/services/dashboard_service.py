@@ -45,7 +45,7 @@ def admin_dashboard(db: Session) -> dict:
     ).all())
     leave_map = leave_service.leave_day_map(db, [e for e in db.scalars(select(Employee.id).where(Employee.status == EmployeeStatus.ACTIVE))], start, today)
     leave_counts: dict = {}
-    for (_, d), (p, lop) in leave_map.items():
+    for (_, d), (_p, _lop) in leave_map.items():
         leave_counts[d] = leave_counts.get(d, 0) + 1
     attendance_trend = [
         {"date": d, "present": trend_rows.get(d, 0), "on_leave": leave_counts.get(d, 0)}

@@ -141,7 +141,7 @@ def update_template(template_id: int, body: EmailTemplateIn, ctx: RequestContext
     try:
         notification_service.validate_template(body.subject, body.body_html)
     except TemplateError as exc:
-        raise ValidationError(f"Template syntax error: {exc}")
+        raise ValidationError(f"Template syntax error: {exc}") from exc
     before = audit_service.snapshot(tpl, ["subject", "body_html", "is_active"])
     tpl.subject, tpl.body_html, tpl.is_active = body.subject, body.body_html, body.is_active
     tpl.updated_by_id = ctx.user_id
@@ -161,7 +161,7 @@ def preview_template(template_id: int, body: TemplatePreviewIn, db: Session = De
     try:
         subject, html = notification_service.render(body.subject, body.body_html, sample)
     except TemplateError as exc:
-        raise ValidationError(f"Template error: {exc}")
+        raise ValidationError(f"Template error: {exc}") from exc
     return {"subject": subject, "html": html}
 
 

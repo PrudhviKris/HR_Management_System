@@ -1,0 +1,8 @@
+line-length = 120
+target-version = "py312"
+extend-exclude = ["venv"]
+
+[lint]
+select = ["E", "F", "W", "B", "I"]
+# E501: long lines are handled case by case; B008: FastAPI's Depends()/Query() defaults are idiomatic
+ignore = ["E501", "B008"]

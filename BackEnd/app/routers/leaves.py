@@ -4,7 +4,13 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import RequestContext, get_current_employee, get_current_user, get_request_context, require_permissions
+from app.core.deps import (
+    RequestContext,
+    get_current_employee,
+    get_current_user,
+    get_request_context,
+    require_permissions,
+)
 from app.core.permissions import P
 from app.core.timeutils import today_local
 from app.exceptions import ValidationError

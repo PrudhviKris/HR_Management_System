@@ -484,6 +484,6 @@ def leave_summary_by_type(db: Session, start: date, end: date) -> dict:
         .group_by(LeaveType.name, LeaveRequest.status)
     ).all()
     out: dict = defaultdict(lambda: defaultdict(float))
-    for name, status, cnt, days in rows:
+    for name, status, _cnt, days in rows:
         out[name][status.value if hasattr(status, "value") else status] += float(days)
     return out

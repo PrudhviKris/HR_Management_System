@@ -1,5 +1,9 @@
 # HRMS: Human Resource Management System
 
+[![CI](https://github.com/PrudhviKris/HR_Management_System/actions/workflows/ci.yml/badge.svg)](https://github.com/PrudhviKris/HR_Management_System/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/PrudhviKris/HR_Management_System/actions/workflows/codeql.yml/badge.svg)](https://github.com/PrudhviKris/HR_Management_System/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A full-stack HRMS covering employee onboarding, attendance, leave, payroll, PDF salary slips, email
 notifications, reports and audit logs, with JWT authentication and database-driven role-based access control.
 
@@ -27,6 +31,20 @@ notifications, reports and audit logs, with JWT authentication and database-driv
 ---
 
 ## Quick start
+
+### Option A: Docker (one command)
+Needs only Docker. Starts MySQL, the API and the web app (served by nginx).
+```bash
+cp .env.docker.example .env      # Windows: copy .env.docker.example .env
+# edit .env: set MYSQL_PASSWORD, MYSQL_ROOT_PASSWORD and JWT_SECRET_KEY
+docker compose up --build
+```
+Open http://localhost:8080. With `SEED_DEMO=true` (the default) the demo company and the
+[demo credentials](#demo-credentials) are loaded. For a real, empty company set `SEED_DEMO=false` and
+`ADMIN_INITIAL_PASSWORD`; then sign in as `admin@example.com` with that password. Behind HTTPS, set `APP_URL`
+to the public address and `COOKIE_SECURE=true`. Data lives in the `db-data` and `uploads` volumes.
+
+### Option B: run each part yourself
 
 ### Prerequisites
 * Python 3.12+, Node.js 22.12+, MySQL 8+ (MySQL Server 9.0 was used during development)
@@ -89,6 +107,9 @@ approved, pending, rejected and LOP leave, including a request that exceeded its
 joiner and a mid-month exit; payroll for **July and August locked and credited**; and **September as a draft**
 with a manual bonus adjustment, ready for you to review, lock and credit. The Employee demo account has
 **not** checked in today, so you can try check-in.
+
+The one-click demo logins appear on the sign-in page in `npm run dev`. Production builds leave them (and their
+passwords) out unless built with `VITE_DEMO_MODE=true`; `VITE_DEMO_MODE=false` hides them in development too.
 
 ---
 
@@ -292,9 +313,24 @@ Base URL `http://localhost:8000/api/v1`. Full interactive docs: `/docs`.
 
 ```bash
 cd BackEnd
-python -m pytest -q
+ruff check .                     # lint (pip install ruff)
+python -m pytest -q              # API tests on a throwaway SQLite database
+
+cd ../FrontEnd
+npm run lint
+npm test                         # Vitest + Testing Library
 ```
-29 API-level tests run against an isolated SQLite database. They cover login, hashing, lockout, refresh rotation
-and reuse detection, logout/password-change revocation, enumeration safety, RBAC and custom roles, validation,
-duplicate detection, secure uploads, check-in duplicates, overrides, leave balance/LOP/cancel, self-approval, the payroll
-calculation, locking (423), payslip access control, credit simulation, report exports, read-only audit logs and email logging.
+The backend tests cover login, hashing, lockout, refresh rotation and reuse detection, session revocation,
+forced password change, rate limiting, enumeration safety, RBAC and custom roles, validation, duplicate detection,
+secure uploads, attendance, leave balance/LOP/cancel, self-approval, the payroll calculation, locking (423),
+payslip access control, credit simulation, PDF/CSV exports, read-only audit logs and email delivery.
+
+To run them against MySQL, point `TEST_DATABASE_URL` at an **empty, disposable** database (its tables are dropped
+and rebuilt with the Alembic migrations):
+```bash
+TEST_DATABASE_URL="mysql+pymysql://user:pass@localhost:3306/hrms_test?charset=utf8mb4" python -m pytest -q
+```
+
+GitHub Actions runs all of this on every push and pull request: backend lint, tests on SQLite **and** MySQL 8.4,
+a migration drift check, frontend lint/tests/build, and a full `docker compose` start-up with a smoke test.
+CodeQL scans the code weekly, and Dependabot proposes dependency updates.

@@ -82,7 +82,7 @@ def check_in(db: Session, ctx: RequestContext, emp: Employee, remarks: str | Non
         db.flush()
     except IntegrityError:  # concurrent double click: unique (employee_id, work_date) wins
         db.rollback()
-        raise ConflictError("You have already checked in today", code="duplicate_check_in")
+        raise ConflictError("You have already checked in today", code="duplicate_check_in") from None
     audit_service.record(db, ctx, "attendance.check_in", f"Checked in at {now:%H:%M}", entity_type="attendance", entity_id=rec.id)
     db.commit()
     db.refresh(rec)
