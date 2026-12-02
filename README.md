@@ -47,7 +47,7 @@ to the public address and `COOKIE_SECURE=true`. Data lives in the `db-data` and 
 ### Option B: run each part yourself
 
 ### Prerequisites
-* Python 3.12+, Node.js 22.12+, MySQL 8+ (MySQL Server 9.0 was used during development)
+* Python 3.12+, Node.js 22.12+ (CI and the Docker images use Python 3.15 and Node.js 25), MySQL 8+ (MySQL Server 9.0 was used during development)
 
 ### 1. Database
 ```sql
