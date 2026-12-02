@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import User  # noqa: E402
+from app.routers.auth import login_limiter, reset_limiter  # noqa: E402
 from app.seed import ADMIN_EMAIL, ADMIN_PASSWORD, seed_base  # noqa: E402
 
 API = "/api/v1"
@@ -31,6 +33,8 @@ def _schema():
 
 @pytest.fixture
 def client():
+    login_limiter.reset()
+    reset_limiter.reset()
     with TestClient(app) as c:
         yield c
 
@@ -68,6 +72,9 @@ def make_employee(client, admin_headers):
         r = client.post(f"{API}/employees", json=body, headers=admin_headers)
         assert r.status_code == 201, r.text
         emp = r.json()
+        with SessionLocal() as db:  # skip the forced first password change
+            db.get(User, emp["user_id"]).must_change_password = False
+            db.commit()
         return emp, login(client, emp["email"], EMP_PASSWORD)
 
     return _make

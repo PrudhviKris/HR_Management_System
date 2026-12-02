@@ -1,10 +1,18 @@
+import logging
+import secrets
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+# Published in this repository, so never usable as a real signing key
+PLACEHOLDER_SECRETS = {
+    "change-me-in-production-please-use-a-long-random-string",
+    "replace-with-a-long-random-secret-at-least-32-chars",
+}
 
 
 class Settings(BaseSettings):
@@ -31,6 +39,10 @@ class Settings(BaseSettings):
     # Login protection
     MAX_FAILED_LOGINS: int = 5
     LOCKOUT_MINUTES: int = 15
+    # Per client IP: failed logins, and password-reset requests/submissions
+    LOGIN_RATE_LIMIT: int = 20
+    RESET_RATE_LIMIT: int = 10
+    RATE_LIMIT_WINDOW_SECONDS: int = 300
 
     # CORS / frontend
     FRONTEND_URL: str = "http://localhost:5173"
@@ -56,6 +68,18 @@ class Settings(BaseSettings):
     def _resolve_upload_dir(cls, v):
         p = Path(v)
         return p if p.is_absolute() else BASE_DIR / p
+
+    @model_validator(mode="after")
+    def _no_public_secret(self):
+        if self.JWT_SECRET_KEY in PLACEHOLDER_SECRETS:
+            if self.ENVIRONMENT not in ("development", "test"):
+                raise ValueError("JWT_SECRET_KEY must be set to a private random value")
+            # Even if someone deploys with the default ENVIRONMENT, tokens cannot be forged.
+            self.JWT_SECRET_KEY = secrets.token_urlsafe(48)
+            logging.getLogger("hrms").warning(
+                "JWT_SECRET_KEY is not set: using a random key, so sign-ins will not survive a restart"
+            )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

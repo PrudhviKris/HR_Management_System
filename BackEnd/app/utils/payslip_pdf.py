@@ -1,5 +1,6 @@
 import calendar
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
@@ -34,7 +35,7 @@ def render_payslip(slip, company: dict) -> bytes:
 
     story = []
     header = Table(
-        [[Paragraph(company["name"], h)], [Paragraph(company["address"], sub)],
+        [[Paragraph(escape(company["name"]), h)], [Paragraph(escape(company["address"] or ""), sub)],
          [Paragraph(f"<b>Salary Slip for {period}</b>", ParagraphStyle("p", parent=sub, fontSize=11))]],
         colWidths=[doc.width],
     )
@@ -45,7 +46,7 @@ def render_payslip(slip, company: dict) -> bytes:
     story += [header, Spacer(1, 6 * mm)]
 
     def pair(k, v):
-        return [Paragraph(k, label), Paragraph(str(v) if v not in (None, "") else "-", val)]
+        return [Paragraph(escape(k), label), Paragraph(escape(str(v)) if v not in (None, "") else "-", val)]
 
     doj = slip.date_of_joining.strftime("%d %b %Y") if slip.date_of_joining else "-"
     info = [
@@ -84,8 +85,8 @@ def render_payslip(slip, company: dict) -> bytes:
         e = earnings[i] if i < len(earnings) else ("", None)
         d = deductions[i] if i < len(deductions) else ("", None)
         rows.append([
-            Paragraph(e[0], val), Paragraph(fmt_inr(e[1]) if e[1] is not None else "", right),
-            Paragraph(d[0], val), Paragraph(fmt_inr(d[1]) if d[1] is not None else "", right),
+            Paragraph(escape(e[0]), val), Paragraph(fmt_inr(e[1]) if e[1] is not None else "", right),
+            Paragraph(escape(d[0]), val), Paragraph(fmt_inr(d[1]) if d[1] is not None else "", right),
         ])
     rows.append([
         Paragraph("<b>Gross Earnings</b>", val), Paragraph(f"<b>{fmt_inr(slip.gross_earnings)}</b>", right),

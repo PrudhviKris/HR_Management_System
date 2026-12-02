@@ -2,6 +2,7 @@ import csv
 import io
 from datetime import date, datetime
 from decimal import Decimal
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -61,18 +62,18 @@ def to_pdf(report: dict, company_name: str) -> bytes:
     cell = ParagraphStyle("c", parent=ss["Normal"], fontSize=7.5, leading=9)
     head = ParagraphStyle("h", parent=cell, textColor=colors.white, fontName="Helvetica-Bold")
     story = [
-        Paragraph(f"<b>{company_name}</b>", ss["Heading2"]),
-        Paragraph(report["title"], ss["Heading3"]),
-        Paragraph(" &middot; ".join(f"{k}: {v}" for k, v in report.get("filters", {}).items() if v not in (None, "")) or "All records",
+        Paragraph(f"<b>{escape(company_name)}</b>", ss["Heading2"]),
+        Paragraph(escape(report["title"]), ss["Heading3"]),
+        Paragraph(" &middot; ".join(escape(f"{k}: {v}") for k, v in report.get("filters", {}).items() if v not in (None, "")) or "All records",
                   ParagraphStyle("f", parent=cell, textColor=colors.HexColor("#6b7280"))),
         Spacer(1, 4 * mm),
     ]
     cols = report["columns"]
-    data = [[Paragraph(c["label"], head) for c in cols]]
+    data = [[Paragraph(escape(c["label"]), head) for c in cols]]
     for row in report["rows"]:
-        data.append([Paragraph(_cell(row.get(c["key"])), cell) for c in cols])
+        data.append([Paragraph(escape(_cell(row.get(c["key"]))), cell) for c in cols])
     if report.get("totals"):
-        data.append([Paragraph(f"<b>{_cell(report['totals'].get(c['key'], 'Total' if i == 0 else ''))}</b>", cell) for i, c in enumerate(cols)])
+        data.append([Paragraph(f"<b>{escape(_cell(report['totals'].get(c['key'], 'Total' if i == 0 else '')))}</b>", cell) for i, c in enumerate(cols)])
     if len(data) == 1:
         data.append([Paragraph("No records for the selected filters", cell)] + [""] * (len(cols) - 1))
     t = Table(data, repeatRows=1, colWidths=[doc.width / len(cols)] * len(cols))

@@ -19,8 +19,10 @@ api.interceptors.request.use((config) => {
 let refreshing = null
 export function refreshSession() {
   // de-duplicate concurrent refreshes (several requests may 401 at once)
-  refreshing ??= axios
-    .post(`${API_BASE}/auth/refresh`, null, { withCredentials: true })
+  // ...and across tabs: the refresh token is single-use, so tabs must take turns or the second one would
+  // replay a rotated token. (navigator.locks is missing on plain-http origins other than localhost.)
+  const post = () => axios.post(`${API_BASE}/auth/refresh`, null, { withCredentials: true, timeout: 30000 })
+  refreshing ??= (navigator.locks ? navigator.locks.request('hrms-refresh', post) : post())
     .then((r) => { setAccessToken(r.data.access_token); return r.data })
     .finally(() => { refreshing = null })
   return refreshing

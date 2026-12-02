@@ -11,8 +11,8 @@ from app.core.deps import RequestContext, get_request_context, require_permissio
 from app.core.permissions import P
 from app.core.timeutils import today_local
 from app.exceptions import ValidationError
-from app.models import AuditLog, EmailLog, EmailTemplate
-from app.models.enums import EmailStatus
+from app.models import AuditLog, EmailLog, EmailTemplate, User
+from app.models.enums import EmailStatus, TokenPurpose
 from app.repositories.base import escape_like, get_or_404, paginate
 from app.schemas.admin import (
     AuditLogOut,
@@ -28,7 +28,7 @@ from app.schemas.admin import (
     UserRoleIn,
 )
 from app.schemas.common import Message, Page
-from app.services import audit_service, notification_service, role_service, settings_service
+from app.services import audit_service, auth_service, notification_service, role_service, settings_service
 from app.utils.exporters import to_csv
 
 router = APIRouter(tags=["Administration"])
@@ -188,7 +188,15 @@ def email_log(log_id: int, db: Session = Depends(get_db)):
 @router.post("/email-logs/{log_id}/resend", response_model=EmailLogOut, dependencies=[notif_perm])
 def resend_email(log_id: int, ctx: RequestContext = Depends(get_request_context), db: Session = Depends(get_db)):
     entry = get_or_404(db, EmailLog, log_id, "Email log")
-    notification_service.resend(db, entry)
+    link = None
+    if notification_service.REDACTED in entry.body_html:
+        # the original one-time link was never stored: issue a fresh one to the same account
+        user = db.scalar(select(User).where(User.email == entry.recipient, User.is_active.is_(True)))
+        if user is None:
+            raise ValidationError("This email contained a one-time link and its recipient has no active account")
+        purpose = TokenPurpose.ONBOARDING if entry.template_code == "employee_onboarding" else TokenPurpose.RESET
+        link = auth_service.password_link(auth_service.create_password_token(db, user, purpose))
+    notification_service.resend(db, entry, link)
     audit_service.record(db, ctx, "email.resend", f"Re-sent email '{entry.subject}' to {entry.recipient}", entity_type="email_log", entity_id=entry.id)
     db.commit()
     return entry
