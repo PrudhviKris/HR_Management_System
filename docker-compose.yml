@@ -9,7 +9,9 @@ services:
       MYSQL_USER: hrms
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
-    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    # log-bin-trust-function-creators: binary logging is on by default, and without this the non-root app user
+    # cannot run the migration that creates the append-only audit_logs triggers (MySQL error 1419)
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--log-bin-trust-function-creators=1"]
     volumes:
       - db-data:/var/lib/mysql
     healthcheck:
