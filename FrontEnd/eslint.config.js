@@ -2,6 +2,11 @@ import js from '@eslint/js'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
 import globals from 'globals'
+import { createRequire } from 'node:module'
+
+// eslint-plugin-react's 'detect' calls context.getFilename(), which ESLint 10 removed,
+// so pass the installed React version explicitly.
+const reactVersion = createRequire(import.meta.url)('react/package.json').version
 
 export default [
   { ignores: ['dist', 'node_modules'] },
@@ -14,7 +19,7 @@ export default [
       parserOptions: { ecmaFeatures: { jsx: true } },
       globals: { ...globals.browser },
     },
-    settings: { react: { version: 'detect' } },
+    settings: { react: { version: reactVersion } },
     plugins: { react, 'react-hooks': reactHooks },
     rules: {
       ...react.configs.flat.recommended.rules,
