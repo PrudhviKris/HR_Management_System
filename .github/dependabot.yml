@@ -18,3 +18,10 @@ updates:
   - package-ecosystem: docker
     directories: [/BackEnd, /FrontEnd]
     schedule: { interval: monthly }
+    # Base-image upgrades (Python, Node, nginx) are done by hand, together with CI and the README.
+    # Python's tag is 3.x, so a new Python release (3.15 -> 3.16) counts as a minor update.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor"]
